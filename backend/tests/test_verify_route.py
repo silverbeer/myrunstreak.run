@@ -16,6 +16,13 @@ import pytest
 from fastapi import HTTPException
 
 
+@pytest.fixture
+def no_lookback_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lift the cap for tests with fixed dates, which would otherwise start
+    failing once those dates are more than 730 days old."""
+    monkeypatch.setattr("backend.routes.sync.VERIFY_MAX_LOOKBACK_DAYS", 100_000)
+
+
 def _activity(activity_id: str, day: str, km: float, seconds: float = 1800.0) -> SimpleNamespace:
     return SimpleNamespace(
         activity_id=activity_id,
@@ -63,6 +70,7 @@ def _stored(activity_id: str, day: str, km: float, seconds: float = 1800.0) -> d
     }
 
 
+@pytest.mark.usefixtures("no_lookback_cap")
 def test_matching_range_is_clean() -> None:
     report = _run_verify(
         [_activity("1", "2024-12-01", 5.55113)],
@@ -76,6 +84,7 @@ def test_matching_range_is_clean() -> None:
     assert report["range"] == {"since": "2024-12-01", "until": "2024-12-31"}
 
 
+@pytest.mark.usefixtures("no_lookback_cap")
 def test_activities_outside_the_window_are_excluded() -> None:
     """get_all_activities_since walks forward to today, so everything after
     `until` comes back and must be dropped — otherwise a narrow window reports
@@ -95,6 +104,7 @@ def test_activities_outside_the_window_are_excluded() -> None:
     assert report["source_count"] == 1
 
 
+@pytest.mark.usefixtures("no_lookback_cap")
 def test_unparseable_activity_is_skipped_not_fatal() -> None:
     repo = MagicMock()
     repo.get_runs_for_verify.return_value = []
@@ -149,6 +159,7 @@ def test_lookback_beyond_the_cap_is_rejected() -> None:
     assert "SB-292" in str(exc.value.detail)
 
 
+@pytest.mark.usefixtures("no_lookback_cap")
 def test_drift_is_reported_through_the_route() -> None:
     report = _run_verify(
         [_activity("1", "2024-12-01", 5.55113)],
