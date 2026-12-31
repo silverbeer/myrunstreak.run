@@ -19,9 +19,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Telegram secrets as env vars; empty while Telegram is off (SB-385).
+Chat app secrets as env vars; empty while the apps are off (SB-385, SB-2339).
 */}}
-{{- define "myrunstreak.telegramEnv" -}}
+{{- define "myrunstreak.chatEnv" -}}
 {{- if .Values.telegram.enabled }}
 - name: TELEGRAM_BOT_TOKEN
   valueFrom:
@@ -33,5 +33,17 @@ Telegram secrets as env vars; empty while Telegram is off (SB-385).
     secretKeyRef:
       name: {{ .Values.telegram.secretName }}
       key: webhook-secret
+{{- end }}
+{{- if .Values.slack.enabled }}
+- name: SLACK_BOT_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.slack.secretName }}
+      key: bot-token
+- name: SLACK_SIGNING_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.slack.secretName }}
+      key: signing-secret
 {{- end }}
 {{- end }}

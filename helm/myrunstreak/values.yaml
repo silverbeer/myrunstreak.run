@@ -59,14 +59,20 @@ externalSecret:
   targetName: myrunstreak-secrets
 
 # ============================================================================
-# Telegram checklist (SB-385)
+# Chat apps for the habit checklist (SB-385, SB-2339)
 # ============================================================================
-# Turn on only after `telegram_bot_token` and `telegram_webhook_secret` exist in
-# the AWS secret above: the ExternalSecret fails on a missing property, and pods
-# that reference it will not start.
-telegram:
+# Turn an app on only after its two properties exist in the AWS secret above:
+# the ExternalSecret fails on a missing property, and pods that reference it
+# will not start. See docs/CHAT.md.
+telegram:  # telegram_bot_token, telegram_webhook_secret
   enabled: false
   secretName: myrunstreak-telegram
+slack:  # slack_bot_token, slack_signing_secret
+  enabled: false
+  secretName: myrunstreak-slack
+
+# The morning checklist and evening reminder; run when either app is on.
+habitMessages:
   timeZone: America/New_York
   morningSchedule: "0 7 * * *"
   eveningSchedule: "0 19 * * *"

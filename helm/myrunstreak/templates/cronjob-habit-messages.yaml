@@ -1,5 +1,5 @@
-{{- if and .Values.backend.enabled .Values.telegram.enabled }}
-{{- range $when, $schedule := dict "morning" .Values.telegram.morningSchedule "evening" .Values.telegram.eveningSchedule }}
+{{- if and .Values.backend.enabled (or .Values.telegram.enabled .Values.slack.enabled) }}
+{{- range $when, $schedule := dict "morning" .Values.habitMessages.morningSchedule "evening" .Values.habitMessages.eveningSchedule }}
 ---
 # The daily checklist and the reminder for what is still open (SB-385). Never
 # retried: a missed message is better than two.
@@ -12,7 +12,7 @@ metadata:
     app.kubernetes.io/component: habits-{{ $when }}-cron
 spec:
   schedule: {{ $schedule | quote }}
-  timeZone: {{ $.Values.telegram.timeZone | quote }}
+  timeZone: {{ $.Values.habitMessages.timeZone | quote }}
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 1800
   successfulJobsHistoryLimit: 3
@@ -77,10 +77,10 @@ spec:
                     secretKeyRef:
                       name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
                       key: smashrun-client-secret
-                {{- with include "myrunstreak.telegramEnv" $ }}
+                {{- with include "myrunstreak.chatEnv" $ }}
                 {{- . | nindent 16 }}
                 {{- end }}
               resources:
-                {{- toYaml $.Values.telegram.resources | nindent 16 }}
+                {{- toYaml $.Values.habitMessages.resources | nindent 16 }}
 {{- end }}
 {{- end }}
