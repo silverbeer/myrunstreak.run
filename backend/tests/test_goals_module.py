@@ -243,3 +243,34 @@ def test_build_goal_history_missing_month_total_is_zero() -> None:
 
     assert history[0]["progress_mi"] == 0.0
     assert history[0]["hit"] is False
+
+
+@pytest.mark.parametrize(
+    ("progress_mi", "expected_mi", "expected_percent"),
+    [
+        (99.9, 100.0, 100.0),  # Dec 2026: SmashRun reports ONE HUNDRED
+        (99.97998, 100.0, 100.0),  # Dec 2024
+        (99.51, 100.0, 100.0),
+        (99.4, 99.4, 99.4),  # rounds to 99, not met
+        (104.2, 104.2, 104.2),  # overshoot stays exact
+    ],
+)
+def test_render_goal_meets_goal_in_whole_miles(
+    progress_mi: float, expected_mi: float, expected_percent: float
+) -> None:
+    row = {"goal_km": 160.9344, "goal_text": "100 miles"}
+    result = render_goal(row, progress_mi * 1.609344)
+    assert result is not None
+    assert result["progress_mi"] == expected_mi
+    assert result["percent"] == expected_percent
+
+
+def test_build_goal_history_marks_whole_mile_month_hit() -> None:
+    goals_repo = MagicMock()
+    goals_repo.list_goals.return_value = [{"goal_km": 160.9344, "year": 2026, "month": 12}]
+    runs_repo = MagicMock()
+    runs_repo.get_monthly_stats.return_value = [
+        {"start_year": 2026, "start_month": 12, "total_km": 99.9 * 1.609344}
+    ]
+    history = build_goal_history(uuid4(), uuid4(), goals_repo, runs_repo)
+    assert history[0]["hit"] is True

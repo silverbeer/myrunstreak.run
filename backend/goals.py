@@ -8,6 +8,7 @@ goal payloads.
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -21,6 +22,16 @@ def km_to_miles(km: float) -> float:
     return km * KM_TO_MILES
 
 
+def _meets_goal_in_whole_miles(progress_mi: float, goal_mi: float) -> bool:
+    """True when progress reaches the goal the way SmashRun reports it.
+
+    SmashRun is the system of record and shows period totals in whole miles, so
+    a 99.9-mile month is reported as ONE HUNDRED. Rounds half up; ``round()``
+    would send 100.5 and 99.5 to the same number.
+    """
+    return math.floor(progress_mi + 0.5) >= round(goal_mi, 1)
+
+
 def render_goal(
     row: dict[str, Any] | None, progress_km_override: float | None = None
 ) -> dict[str, Any] | None:
@@ -31,6 +42,10 @@ def render_goal(
     synced runs — instead of the mirror's ``progress_km`` field, which lags
     SmashRun's run total and goes stale between goal refreshes. Falls back to the
     stored field only when no override is given.
+
+    A goal met in whole miles (see ``_meets_goal_in_whole_miles``) is reported
+    as exactly met, so every consumer agrees with SmashRun. The runs themselves
+    are never adjusted.
 
     Returns None when the row is absent or its goal_km is null (the
     "no goal set on SmashRun" placeholder mark_absent writes).
@@ -44,9 +59,14 @@ def render_goal(
         else float(row.get("progress_km") or 0.0)
     )
     percent = (progress_km / goal_km * 100) if goal_km > 0 else None
+    goal_mi = km_to_miles(goal_km)
+    progress_mi = km_to_miles(progress_km)
+    if percent is not None and percent < 100 and _meets_goal_in_whole_miles(progress_mi, goal_mi):
+        progress_mi = goal_mi
+        percent = 100.0
     return {
-        "goal_mi": round(km_to_miles(goal_km), 1),
-        "progress_mi": round(km_to_miles(progress_km), 1),
+        "goal_mi": round(goal_mi, 1),
+        "progress_mi": round(progress_mi, 1),
         "percent": round(percent, 1) if percent is not None else None,
         "text": row.get("goal_text"),
         "fetched_at": row.get("fetched_at"),
