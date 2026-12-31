@@ -7,6 +7,7 @@ A terminal-native CLI for tracking your running streak.
 Usage:
     stk                  # Morning-glance dashboard (streak, goals, last run)
     stk streak           # Streak + flame art
+    stk milestones       # Next milestones + ones you have hit
     stk stats            # Overall statistics
     stk recent           # Recent runs
     stk records          # Personal records
@@ -143,6 +144,7 @@ def main(
 
 # Register commands directly on the app
 app.command(name="streak", rich_help_panel=_PANEL_STREAK)(stats.streak)
+app.command(name="milestones", rich_help_panel=_PANEL_STREAK)(stats.milestones)
 app.command(name="stats", rich_help_panel=_PANEL_STREAK)(stats.overall)
 app.command(name="records", rich_help_panel=_PANEL_STREAK)(stats.records)
 app.command(name="monthly", rich_help_panel=_PANEL_STREAK)(stats.monthly)

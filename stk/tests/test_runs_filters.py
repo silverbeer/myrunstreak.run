@@ -264,6 +264,12 @@ def test_dashboard_renders_with_all_data(monkeypatch) -> None:  # type: ignore[n
                     }
                 ]
             }
+        if endpoint == "stats/milestones":
+            return {
+                "next": {"miles": {"threshold": 20000, "remaining": 878.0}},
+                "unseen": [],
+                "history": [],
+            }
         if endpoint == "runs":
             return {"total": 13, "runs": []}
         raise AssertionError(f"unexpected endpoint {endpoint}")
@@ -273,6 +279,7 @@ def test_dashboard_renders_with_all_data(monkeypatch) -> None:  # type: ignore[n
     assert result.exit_code == 0
     assert "DAY 4,347" in result.output
     assert "vs calendar" in result.output
+    assert "878.0 mi to go" in result.output
     assert "13 years" in result.output
 
 

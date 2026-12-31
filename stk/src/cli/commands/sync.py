@@ -149,6 +149,9 @@ def sync_runs(
         else:
             display.display_info(f"Date range: {sync_since} to {sync_until}")
 
+        for milestone in result.get("milestones") or []:
+            display.display_milestone_celebration(milestone)
+
     except SystemExit:
         # Re-raise SystemExit from post_request error handling
         raise

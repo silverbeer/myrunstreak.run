@@ -235,3 +235,30 @@ export interface ImportFormats {
   max_bytes: number
   default_timezone: string
 }
+
+export type MilestoneAxis = 'days' | 'miles'
+
+export interface Milestone {
+  axis: MilestoneAxis
+  threshold: number
+  reached_on: string
+  streak_start: string
+}
+
+/** A milestone still waiting to be celebrated; `id` dismisses it. */
+export interface UnseenMilestone extends Milestone {
+  id: string
+}
+
+export interface NextMilestone {
+  threshold: number
+  current: number
+  remaining: number
+  projected_on: string | null
+}
+
+export interface MilestonesData {
+  next: Record<MilestoneAxis, NextMilestone> | null
+  unseen: UnseenMilestone[]
+  history: Milestone[]
+}

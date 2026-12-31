@@ -36,6 +36,10 @@
         />
       </div>
 
+      <div v-if="milestones" class="mb-6">
+        <MilestonesCard :data="milestones" @dismiss="dismissMilestone" />
+      </div>
+
       <div class="mb-6">
         <GoalHistory
           :items="goalHistory"
@@ -133,6 +137,7 @@ import StreakHeatmap from '@/components/StreakHeatmap.vue'
 import PersonalBestsCard from '@/components/PersonalBestsCard.vue'
 import MonthlyDistanceChart from '@/components/MonthlyDistanceChart.vue'
 import GoalsCard from '@/components/GoalsCard.vue'
+import MilestonesCard from '@/components/MilestonesCard.vue'
 import GoalHistory from '@/components/GoalHistory.vue'
 import TodayCard from '@/components/TodayCard.vue'
 import QuickLog from '@/components/QuickLog.vue'
@@ -142,6 +147,7 @@ import { useMetrics } from '@/composables/useMetrics'
 import { useRecentRuns } from '@/composables/useRecentRuns'
 import { useMonthlyStats } from '@/composables/useMonthlyStats'
 import { useGoals } from '@/composables/useGoals'
+import { useMilestones } from '@/composables/useMilestones'
 import { useGoalHistory } from '@/composables/useGoalHistory'
 import { useUserPreferences } from '@/composables/useUserPreferences'
 import { useRoles } from '@/composables/useCoach'
@@ -173,6 +179,8 @@ const {
 } = useRecentRuns(100)
 const { months, loading: monthlyLoading, error: monthlyError, load: loadMonthly } = useMonthlyStats(12)
 const { goals, error: goalsError, load: loadGoals } = useGoals()
+// Its error is not part of loadError: a missing countdown must not hide the dashboard.
+const { milestones, load: loadMilestones, dismiss: dismissMilestone } = useMilestones()
 const {
   items: goalHistory,
   loading: goalHistoryLoading,
@@ -222,7 +230,14 @@ const { isCoach, loadRoles } = useRoles()
 const heatmapGrid = computed(() => buildHeatmapGrid(recentRuns.value, 12))
 
 const reload = async () => {
-  await Promise.all([loadStats(), loadRecent(), loadMonthly(), loadGoals(), loadMetricGoals()])
+  await Promise.all([
+    loadStats(),
+    loadRecent(),
+    loadMonthly(),
+    loadGoals(),
+    loadMilestones(),
+    loadMetricGoals(),
+  ])
 }
 
 onMounted(async () => {

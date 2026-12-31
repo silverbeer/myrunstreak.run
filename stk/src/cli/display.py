@@ -477,11 +477,63 @@ def display_goal_history(data: list[dict[str, Any]]) -> None:
     console.print(table)
 
 
+def _milestone_label(milestone: dict[str, Any]) -> str:
+    """'20,000 streak miles' or 'Day 5,000'."""
+    threshold = f"{milestone.get('threshold', 0):,}"
+    return f"{threshold} streak miles" if milestone.get("axis") == "miles" else f"Day {threshold}"
+
+
+def _milestone_countdown(upcoming: dict[str, Any] | None) -> list[str]:
+    """One line per axis: what is next, how far, and roughly when."""
+    lines: list[str] = []
+    for axis, unit in (("miles", "mi"), ("days", "days")):
+        item = (upcoming or {}).get(axis)
+        if not item:
+            continue
+        remaining = item["remaining"]
+        left = f"{remaining:,.1f}" if axis == "miles" else f"{remaining:,}"
+        eta = f" [dim]· ~{item['projected_on']}[/dim]" if item.get("projected_on") else ""
+        label = _milestone_label({"axis": axis, "threshold": item["threshold"]})
+        lines.append(f" [bold]{label}[/bold]  {left} {unit} to go{eta}")
+    return lines
+
+
+def display_milestone_celebration(milestone: dict[str, Any]) -> None:
+    """The loud one-off for a milestone a sync just crossed."""
+    console.print(
+        Panel(
+            f"\n[bold yellow]🎉 🔥  {_milestone_label(milestone).upper()}  🔥 🎉[/bold yellow]\n\n"
+            f"[dim]Reached {milestone.get('reached_on', '')} · "
+            f"streak started {milestone.get('streak_start', '')}[/dim]\n",
+            title="[bold red]MILESTONE[/bold red]",
+            border_style="yellow",
+            width=64,
+        )
+    )
+
+
+def display_milestones(data: dict[str, Any]) -> None:
+    """Countdown on both axes, then every milestone reached, newest first."""
+    countdown = _milestone_countdown(data.get("next"))
+    console.print("\n".join(countdown) if countdown else "[dim]No live streak. Go start one.[/dim]")
+
+    history = data.get("history") or []
+    if not history:
+        return
+    table = Table(title="Milestones hit", show_header=True, border_style="cyan")
+    table.add_column("Date", style="cyan")
+    table.add_column("Milestone", style="green")
+    for milestone in history:
+        table.add_row(milestone["reached_on"], _milestone_label(milestone))
+    console.print(table)
+
+
 def display_dashboard(
     streak_data: dict[str, Any],
     goals_data: dict[str, Any] | None,
     last_run: dict[str, Any] | None,
     on_this_day_count: int | None,
+    milestones: dict[str, Any] | None = None,
 ) -> None:
     """One-screen morning glance: streak, goals, last run, on-this-day."""
     current = streak_data.get("current_streak", 0)
@@ -519,6 +571,13 @@ def display_dashboard(
             if line:
                 lines.append(line)
         lines.append("")
+
+    if milestones:
+        for unseen in milestones.get("unseen") or []:
+            lines.append(f" [bold yellow]🎉 {_milestone_label(unseen)}![/bold yellow]")
+        countdown = _milestone_countdown(milestones.get("next"))
+        if countdown:
+            lines.extend([*countdown, ""])
 
     if last_run:
         mi = km_to_miles(last_run.get("distance_km", 0))
