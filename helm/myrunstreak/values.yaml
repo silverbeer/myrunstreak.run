@@ -2,7 +2,7 @@ replicaCount: 1
 
 image:
   repository: ghcr.io/silverbeer/myrunstreak-frontend
-  tag: "055bc9e" # frontend-tag
+  tag: "52e28ea" # frontend-tag
   pullPolicy: IfNotPresent
 
 service:
