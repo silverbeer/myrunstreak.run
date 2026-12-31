@@ -14,6 +14,7 @@ from backend.routes import (
     runs,
     stats,
     sync,
+    telegram,
     workouts,
 )
 from fastapi import FastAPI
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     app.include_router(athletes.me_router)
     app.include_router(coach.router)
     app.include_router(imports.router)
+    app.include_router(telegram.router)
 
     return app
 

@@ -73,6 +73,9 @@ spec:
                     secretKeyRef:
                       name: {{ .Values.externalSecret.targetName | default "myrunstreak-secrets" }}
                       key: smashrun-client-secret
+                {{- with include "myrunstreak.telegramEnv" . }}
+                {{- . | nindent 16 }}
+                {{- end }}
               resources:
                 {{- toYaml (.Values.backend.cronjobs.sync.resources | default dict) | nindent 16 }}
 {{- end }}

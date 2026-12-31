@@ -6,6 +6,7 @@ from .athletes_repository import (
     UserRolesRepository,
 )
 from .goals_repository import GoalsRepository
+from .habits_repository import ChatLinksRepository, HabitsRepository
 from .invites_repository import InvitesRepository
 from .mappers import activity_to_run_dict, split_to_dict
 from .metrics_repository import (
@@ -35,6 +36,8 @@ __all__ = [
     "CoachAthletesRepository",
     "UserRolesRepository",
     "GoalsRepository",
+    "ChatLinksRepository",
+    "HabitsRepository",
     "InvitesRepository",
     "MetricEntriesRepository",
     "MetricGoalsRepository",

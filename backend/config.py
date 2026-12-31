@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     goal_yearly_staleness_days: int = 14
     goal_monthly_staleness_days: int = 3
 
+    # Telegram checklist (SB-385). Off unless both secrets are set.
+    telegram_bot_token: str = ""
+    telegram_webhook_secret: str = ""
+    # Where Telegram can reach this API.
+    public_api_url: str = "https://api.myrunstreak.run"
+
     # Comma-separated user UUIDs allowed to issue invites (SB-188). Empty = no
     # admins (invite issuance disabled). Set in the deployed env, not committed.
     admin_user_ids: str = ""
