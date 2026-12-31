@@ -17,6 +17,7 @@ from backend.auth import authenticate_request
 from backend.cache import invalidate_user
 from backend.config import Settings, get_settings
 from backend.milestones import celebrate_new_milestones
+from backend.telegram import after_sync
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from src.shared.geo import simplify_and_encode
 from src.shared.secrets import get_smashrun_oauth_credentials
@@ -185,6 +186,11 @@ def run_user_sync(
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Milestone check failed for {user_id}: {exc}")
+
+    try:
+        after_sync(supabase, user_id, milestones)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Telegram update failed for {user_id}: {exc}")
 
     return {
         "message": "Sync completed",

@@ -59,6 +59,26 @@ externalSecret:
   targetName: myrunstreak-secrets
 
 # ============================================================================
+# Telegram checklist (SB-385)
+# ============================================================================
+# Turn on only after `telegram_bot_token` and `telegram_webhook_secret` exist in
+# the AWS secret above: the ExternalSecret fails on a missing property, and pods
+# that reference it will not start.
+telegram:
+  enabled: false
+  secretName: myrunstreak-telegram
+  timeZone: America/New_York
+  morningSchedule: "0 7 * * *"
+  eveningSchedule: "0 19 * * *"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+# ============================================================================
 # Backend (FastAPI) — disabled by default; toggle on per-env as the LKE
 # migration rolls out.
 # ============================================================================

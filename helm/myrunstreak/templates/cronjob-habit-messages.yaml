@@ -1,0 +1,86 @@
+{{- if and .Values.backend.enabled .Values.telegram.enabled }}
+{{- range $when, $schedule := dict "morning" .Values.telegram.morningSchedule "evening" .Values.telegram.eveningSchedule }}
+---
+# The daily checklist and the reminder for what is still open (SB-385). Never
+# retried: a missed message is better than two.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "myrunstreak.fullname" $ }}-habits-{{ $when }}
+  labels:
+    {{- include "myrunstreak.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: habits-{{ $when }}-cron
+spec:
+  schedule: {{ $schedule | quote }}
+  timeZone: {{ $.Values.telegram.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 1800
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 300
+      template:
+        metadata:
+          labels:
+            {{- include "myrunstreak.selectorLabels" $ | nindent 12 }}
+            app.kubernetes.io/component: habits-{{ $when }}-cron
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: habits
+              image: "{{ $.Values.backend.image.repository }}:{{ $.Values.backend.image.tag }}"
+              imagePullPolicy: {{ $.Values.backend.image.pullPolicy | default "IfNotPresent" }}
+              command: ["python", "-m", "backend.jobs.habit_messages", {{ $when | quote }}]
+              env:
+                - name: ENVIRONMENT
+                  value: {{ $.Values.backend.env.environment | default "dev" | quote }}
+                - name: LOG_LEVEL
+                  value: {{ $.Values.backend.env.logLevel | default "INFO" | quote }}
+                - name: REDIS_URL
+                  value: "redis://{{ include "myrunstreak.fullname" $ }}-redis:6379/0"
+                - name: CACHE_ENABLED
+                  value: {{ $.Values.backend.env.cacheEnabled | default "true" | quote }}
+                - name: SUPABASE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: supabase-url
+                - name: SUPABASE_ANON_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: supabase-anon-key
+                - name: SUPABASE_SERVICE_ROLE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: supabase-service-key
+                - name: SUPABASE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: supabase-service-key
+                - name: SUPABASE_JWT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: supabase-jwt-secret
+                - name: SMASHRUN_CLIENT_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: smashrun-client-id
+                - name: SMASHRUN_CLIENT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.externalSecret.targetName | default "myrunstreak-secrets" }}
+                      key: smashrun-client-secret
+                {{- with include "myrunstreak.telegramEnv" $ }}
+                {{- . | nindent 16 }}
+                {{- end }}
+              resources:
+                {{- toYaml $.Values.telegram.resources | nindent 16 }}
+{{- end }}
+{{- end }}
