@@ -11,10 +11,10 @@ from cli import api, display
 def dashboard() -> None:
     """One-screen morning glance (the bare ``stk`` default).
 
-    Streak is required; goals / last run / on-this-day are progressive
+    Streak is required; goals / milestones / last run / on-this-day are progressive
     enhancement — a failing optional read (older backend, transient error)
-    degrades to a sparser dashboard instead of killing the command. All four
-    reads are version-cached, so the repeat cost is zero.
+    degrades to a sparser dashboard instead of killing the command. All but
+    milestones are version-cached, so the repeat cost is low.
     """
     streak_data = api.request("stats/streaks")
 
@@ -26,11 +26,12 @@ def dashboard() -> None:
 
     goals_data = _try("stats/goals")
     recent = _try("runs/recent", {"limit": 1})
+    milestones = _try("stats/milestones")
     otd = _try("runs", {"on_this_day": datetime.now().strftime("%m-%d"), "limit": 1, "offset": 0})
 
     last_run = (recent or {}).get("runs", [None])[0] if recent else None
     otd_count = (otd or {}).get("total") if otd else None
-    display.display_dashboard(streak_data, goals_data, last_run, otd_count)
+    display.display_dashboard(streak_data, goals_data, last_run, otd_count, milestones)
 
 
 def streak(
@@ -45,6 +46,20 @@ def streak(
         print(json.dumps(data, indent=2))
     else:
         display.display_streak(data)
+
+
+def milestones(
+    json_output: bool = typer.Option(False, "--json", "-j", help="Output raw JSON"),
+) -> None:
+    """Show the next streak milestones and every one you've hit."""
+    data = api.request("stats/milestones")
+
+    if json_output:
+        import json
+
+        print(json.dumps(data, indent=2))
+    else:
+        display.display_milestones(data)
 
 
 def overall(

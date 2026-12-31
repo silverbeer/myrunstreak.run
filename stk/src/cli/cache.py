@@ -48,7 +48,8 @@ PolicyClass = Literal["versioned", "reference"]
 # Endpoint classification (prefixes match a full path segment).
 # Order matters: NEVER is checked before VERSIONED so "runs/head" (the token
 # endpoint itself) is never cached even though it starts with "runs".
-_NEVER_PREFIXES = ("runs/head", "plan", "auth", "sync-splits")
+# Milestones carry a dismissable banner, which changes without a new run.
+_NEVER_PREFIXES = ("runs/head", "stats/milestones", "plan", "auth", "sync-splits")
 _VERSIONED_PREFIXES = ("runs", "stats")
 _REFERENCE_PREFIXES = ("workouts/exercises", "workouts/templates", "me/roles", "athletes")
 

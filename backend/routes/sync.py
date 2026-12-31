@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from backend.auth import authenticate_request
 from backend.cache import invalidate_user
 from backend.config import Settings, get_settings
+from backend.milestones import celebrate_new_milestones
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from src.shared.geo import simplify_and_encode
 from src.shared.secrets import get_smashrun_oauth_credentials
@@ -22,6 +24,7 @@ from src.shared.smashrun import SmashRunAPIClient, SmashRunOAuthClient
 from src.shared.supabase_client import get_supabase_client
 from src.shared.supabase_ops import (
     GoalsRepository,
+    MilestonesRepository,
     RunsRepository,
     TokenRepository,
     activity_to_run_dict,
@@ -170,10 +173,24 @@ def run_user_sync(
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"recalculate_user_stats failed for {user_id}: {exc}")
 
+    # Celebrate milestones this sync crossed. Never fails the sync: anything
+    # missed is picked up by the next one.
+    milestones: list[dict[str, Any]] = []
+    try:
+        milestones = celebrate_new_milestones(
+            user_id,
+            runs_repo,
+            MilestonesRepository(supabase),
+            datetime.now(ZoneInfo("America/New_York")).date(),
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"Milestone check failed for {user_id}: {exc}")
+
     return {
         "message": "Sync completed",
         "runs_synced": runs_synced,
         "splits_synced": splits_synced,
+        "milestones": milestones,
         "since": since_date.isoformat(),
         "until": until_date.isoformat(),
     }

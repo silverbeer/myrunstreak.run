@@ -5,19 +5,25 @@ All endpoints are JWT-gated; heavy ones are wrapped in @cached.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, cast
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from backend.auth import authenticate_request
-from backend.cache import cached
+from backend.cache import cached, invalidate_user
 from backend.goals import build_goal_history, build_goals_block
+from backend.milestones import CELEBRATE_WITHIN_DAYS, all_milestones, next_milestones
 from backend.splits_analysis import analyze_run, summarize
 from backend.streaks import Streak, compute_streaks
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from src.shared.supabase_client import get_supabase_client
-from src.shared.supabase_ops import GoalsRepository, RunsRepository, TokenRepository
+from src.shared.supabase_ops import (
+    GoalsRepository,
+    MilestonesRepository,
+    RunsRepository,
+    TokenRepository,
+)
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -37,45 +43,13 @@ async def get_overall_stats(
 
 @cached(ttl=60, key_prefix="stats:streaks")
 async def _streaks(user_id: UUID) -> dict[str, Any]:
-    supabase = get_supabase_client()
-
-    # Pull every run-date for this user. PostgREST caps a single response at
-    # its server-side `db-max-rows` (~1000) regardless of the client `.limit`,
-    # so a lone query silently truncates to the oldest ~1000 runs — which drops
-    # every recent run and makes the current streak read as 0 (SB-209). Page
-    # with .range() until exhausted so compute_streaks sees the full history.
-    data: list[dict[str, Any]] = []
-    page = 1000
-    offset = 0
-    while True:
-        batch = cast(
-            list[dict[str, Any]],
-            (
-                supabase.table("runs")
-                .select("start_date,distance_km")
-                .eq("user_id", str(user_id))
-                .order("start_date", desc=False)
-                .range(offset, offset + page - 1)
-                .execute()
-            ).data,
-        )
-        data.extend(batch)
-        if len(batch) < page:
-            break
-        offset += page
-    run_dates = [date.fromisoformat(r["start_date"]) for r in data]
-
-    # Sum distance per day so we can total the mileage inside any streak window.
-    km_by_day: dict[date, float] = {}
-    for r in data:
-        d = date.fromisoformat(r["start_date"])
-        km_by_day[d] = km_by_day.get(d, 0.0) + (r["distance_km"] or 0.0)
+    km_by_day = RunsRepository(get_supabase_client()).get_km_by_day(user_id)
 
     def streak_km(s: Streak) -> float:
         return round(sum(km for d, km in km_by_day.items() if s.start_date <= d <= s.end_date), 3)
 
     today = _today_local()
-    streaks = compute_streaks(run_dates, today)
+    streaks = compute_streaks(km_by_day, today)
 
     current = next((s for s in streaks if s.is_current), None)
     longest = streaks[0] if streaks else None
@@ -113,6 +87,41 @@ async def get_streaks(
     user_id: UUID = Depends(authenticate_request),
 ) -> dict[str, Any]:
     return await _streaks(user_id)
+
+
+@cached(ttl=60, key_prefix="stats:milestones")
+async def _milestones(user_id: UUID) -> dict[str, Any]:
+    supabase = get_supabase_client()
+    today = _today_local()
+    km_by_day = RunsRepository(supabase).get_km_by_day(user_id)
+    since = today - timedelta(days=CELEBRATE_WITHIN_DAYS)
+    return {
+        "next": next_milestones(km_by_day, today),
+        "unseen": MilestonesRepository(supabase).list_unseen(user_id, since),
+        "history": [m.to_dict() for m in reversed(all_milestones(km_by_day, today))],
+    }
+
+
+@router.get("/milestones")
+async def get_milestones(
+    user_id: UUID = Depends(authenticate_request),
+) -> dict[str, Any]:
+    """Next streak milestones, celebrations not yet seen, and every one reached.
+
+    ``next`` is null without a live streak. ``history`` is newest first.
+    """
+    return await _milestones(user_id)
+
+
+@router.post("/milestones/{milestone_id}/seen", status_code=status.HTTP_204_NO_CONTENT)
+async def mark_milestone_seen(
+    milestone_id: UUID,
+    user_id: UUID = Depends(authenticate_request),
+) -> None:
+    """Dismiss a celebration."""
+    if not MilestonesRepository(get_supabase_client()).mark_seen(user_id, milestone_id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Milestone not found")
+    await invalidate_user(user_id)
 
 
 @cached(ttl=300, key_prefix="stats:monthly")

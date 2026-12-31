@@ -249,3 +249,34 @@ def test_run_user_sync_swallows_recalc_failure() -> None:
         result = run_user_sync(user_id)
 
     assert result["message"] == "Sync completed"
+
+
+def _sync_with_milestones(celebrate: MagicMock) -> dict:
+    token_repo = MagicMock()
+    token_repo.get_source_id_for_user.return_value = uuid4()
+    token_repo.get_user_tokens.return_value = {"access_token": "tok", "refresh_token": "ref"}
+    token_repo.is_token_expired.return_value = False
+    api_ctx = MagicMock()
+    api_ctx.__enter__.return_value.get_all_activities_since.return_value = []
+    api_ctx.__exit__.return_value = False
+    with (
+        patch("backend.routes.sync.get_supabase_client"),
+        patch("backend.routes.sync.RunsRepository"),
+        patch("backend.routes.sync.TokenRepository", return_value=token_repo),
+        patch("backend.routes.sync.GoalsRepository"),
+        patch("backend.routes.sync.SmashRunAPIClient", return_value=api_ctx),
+        patch("backend.routes.sync.sync_current_goals"),
+        patch("backend.routes.sync.celebrate_new_milestones", celebrate),
+    ):
+        return run_user_sync(uuid4())
+
+
+def test_run_user_sync_returns_new_milestones() -> None:
+    crossed = [{"axis": "miles", "threshold": 20000}]
+    assert _sync_with_milestones(MagicMock(return_value=crossed))["milestones"] == crossed
+
+
+def test_run_user_sync_survives_milestone_failure() -> None:
+    result = _sync_with_milestones(MagicMock(side_effect=RuntimeError("no table yet")))
+    assert result["message"] == "Sync completed"
+    assert result["milestones"] == []

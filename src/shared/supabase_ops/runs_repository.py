@@ -1053,6 +1053,36 @@ class RunsRepository:
             logger.info(f"Deleted run {run_id} for user {user_id}")
         return deleted
 
+    def get_km_by_day(self, user_id: UUID) -> dict[date, float]:
+        """Total distance per day over the user's whole history.
+
+        PostgREST caps a single response at its server-side ``db-max-rows``
+        (~1000) regardless of the client ``.limit``, so a lone query silently
+        truncates to the oldest ~1000 runs and the current streak reads as 0
+        (SB-209). Pages with ``.range()`` until exhausted.
+        """
+        km_by_day: dict[date, float] = {}
+        page = 1000
+        offset = 0
+        while True:
+            batch = cast(
+                list[dict[str, Any]],
+                self.supabase.table("runs")
+                .select("start_date,distance_km")
+                .eq("user_id", str(user_id))
+                .order("start_date", desc=False)
+                .order("id", desc=False)  # stable paging when a day has two runs
+                .range(offset, offset + page - 1)
+                .execute()
+                .data,
+            )
+            for row in batch:
+                day = date.fromisoformat(row["start_date"])
+                km_by_day[day] = km_by_day.get(day, 0.0) + float(row["distance_km"] or 0.0)
+            if len(batch) < page:
+                return km_by_day
+            offset += page
+
     def recalculate_user_stats(
         self, user_id: UUID, timezone: str = "America/New_York"
     ) -> dict[str, Any]:

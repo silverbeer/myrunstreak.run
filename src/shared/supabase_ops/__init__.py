@@ -13,6 +13,7 @@ from .metrics_repository import (
     MetricGoalsRepository,
     MetricTypesRepository,
 )
+from .milestones_repository import MilestonesRepository
 from .planning_repository import (
     PlanConstraintsRepository,
     PlanDaysRepository,
@@ -38,6 +39,7 @@ __all__ = [
     "MetricEntriesRepository",
     "MetricGoalsRepository",
     "MetricTypesRepository",
+    "MilestonesRepository",
     "PlanConstraintsRepository",
     "PlanDaysRepository",
     "ReadinessRepository",
