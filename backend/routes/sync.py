@@ -15,9 +15,9 @@ from zoneinfo import ZoneInfo
 
 from backend.auth import authenticate_request
 from backend.cache import invalidate_user
+from backend.chat_channels import after_sync
 from backend.config import Settings, get_settings
 from backend.milestones import celebrate_new_milestones
-from backend.telegram import after_sync
 from fastapi import APIRouter, Body, Depends, HTTPException, status
 from src.shared.geo import simplify_and_encode
 from src.shared.secrets import get_smashrun_oauth_credentials
@@ -190,7 +190,7 @@ def run_user_sync(
     try:
         after_sync(supabase, user_id, milestones)
     except Exception as exc:  # noqa: BLE001
-        logger.warning(f"Telegram update failed for {user_id}: {exc}")
+        logger.warning(f"Chat update failed for {user_id}: {exc}")
 
     return {
         "message": "Sync completed",

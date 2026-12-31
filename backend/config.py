@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     # Telegram checklist (SB-385). Off unless both secrets are set.
     telegram_bot_token: str = ""
     telegram_webhook_secret: str = ""
+    # Slack checklist (SB-2339). Off unless both secrets are set.
+    slack_bot_token: str = ""
+    slack_signing_secret: str = ""
     # Where Telegram can reach this API.
     public_api_url: str = "https://api.myrunstreak.run"
 

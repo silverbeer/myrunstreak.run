@@ -98,14 +98,14 @@ class HabitsRepository:
             raise
         return True
 
-    def undo_last(self, user_id: UUID, source: str, day: date) -> dict[str, Any] | None:
-        """Delete the newest entry ``source`` logged for ``day``; return it."""
+    def undo_last(self, user_id: UUID, sources: Sequence[str], day: date) -> dict[str, Any] | None:
+        """Delete the newest entry any of ``sources`` logged for ``day``; return it."""
         rows = cast(
             list[dict[str, Any]],
             self.supabase.table("metric_entries")
             .select("id,metric_key,value")
             .eq("user_id", str(user_id))
-            .eq("source", source)
+            .in_("source", list(sources))
             .eq("occurred_on", day.isoformat())
             .order("created_at", desc=True)
             .limit(1)
@@ -121,58 +121,72 @@ class HabitsRepository:
 
 
 class ChatLinksRepository:
-    """Chat accounts allowed to act for a user."""
+    """Chat accounts allowed to act for a user, at most one per app."""
 
-    def __init__(self, supabase: Client, channel: str):
+    def __init__(self, supabase: Client):
         self.supabase = supabase
-        self.channel = channel
 
-    def _one(self, column: str, value: str) -> dict[str, Any] | None:
+    def by_external_id(self, channel: str, external_id: str) -> dict[str, Any] | None:
         rows = cast(
             list[dict[str, Any]],
             self.supabase.table("chat_links")
             .select("*")
-            .eq("channel", self.channel)
-            .eq(column, value)
+            .eq("channel", channel)
+            .eq("external_id", external_id)
             .execute()
             .data,
         )
         return rows[0] if rows else None
 
-    def by_external_id(self, external_id: str) -> dict[str, Any] | None:
-        return self._one("external_id", external_id)
-
-    def by_user(self, user_id: UUID) -> dict[str, Any] | None:
-        return self._one("user_id", str(user_id))
-
-    def list_scheduled(self) -> list[dict[str, Any]]:
-        """Links that want scheduled messages."""
-        result = (
-            self.supabase.table("chat_links")
-            .select("*")
-            .eq("channel", self.channel)
-            .eq("paused", False)
-            .execute()
-        )
+    def for_user(self, user_id: UUID) -> list[dict[str, Any]]:
+        result = self.supabase.table("chat_links").select("*").eq("user_id", str(user_id)).execute()
         return cast(list[dict[str, Any]], result.data)
 
-    def link(self, user_id: UUID, external_id: str) -> dict[str, Any]:
+    def list_all(self) -> list[dict[str, Any]]:
+        result = self.supabase.table("chat_links").select("*").order("user_id").execute()
+        return cast(list[dict[str, Any]], result.data)
+
+    def link(self, user_id: UUID, channel: str, external_id: str, address: str) -> dict[str, Any]:
         """Tie a chat account to a user, replacing what either was tied to."""
-        self.supabase.table("chat_links").delete().eq("channel", self.channel).eq(
+        self.supabase.table("chat_links").delete().eq("channel", channel).eq(
             "external_id", external_id
         ).execute()
-        self.unlink(user_id)
+        self.unlink(user_id, channel)
         result = (
             self.supabase.table("chat_links")
-            .insert({"user_id": str(user_id), "channel": self.channel, "external_id": external_id})
+            .insert(
+                {
+                    "user_id": str(user_id),
+                    "channel": channel,
+                    "external_id": external_id,
+                    "address": address,
+                }
+            )
             .execute()
         )
         return cast(list[dict[str, Any]], result.data)[0]
 
-    def unlink(self, user_id: UUID) -> None:
-        self.supabase.table("chat_links").delete().eq("channel", self.channel).eq(
+    def unlink(self, user_id: UUID, channel: str) -> None:
+        self.supabase.table("chat_links").delete().eq("channel", channel).eq(
             "user_id", str(user_id)
         ).execute()
 
-    def update(self, link_id: str, values: dict[str, Any]) -> None:
-        self.supabase.table("chat_links").update(values).eq("id", link_id).execute()
+    def set_checklist(self, link_id: str, ref: str, day: date) -> None:
+        self.supabase.table("chat_links").update(
+            {"checklist_ref": ref, "checklist_day": day.isoformat()}
+        ).eq("id", link_id).execute()
+
+    def set_paused(self, user_id: UUID, paused: bool) -> None:
+        """Pause or resume in every app, so pausing in one is enough."""
+        self.supabase.table("chat_links").update({"paused": paused}).eq(
+            "user_id", str(user_id)
+        ).execute()
+
+    def choose_reminders(self, user_id: UUID, channel: str) -> None:
+        """Send scheduled messages to ``channel`` and nowhere else."""
+        self.supabase.table("chat_links").update({"reminders": False}).eq(
+            "user_id", str(user_id)
+        ).execute()
+        self.supabase.table("chat_links").update({"reminders": True}).eq(
+            "user_id", str(user_id)
+        ).eq("channel", channel).execute()

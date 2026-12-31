@@ -3,7 +3,8 @@
     python -m backend.jobs.habit_messages morning   # silent, every day
     python -m backend.jobs.habit_messages evening   # buzzes, only if something is open
 
-A failed message is logged and dropped, never retried: silence beats a storm.
+Each user is messaged in one app, however many they connected. A failed message
+is logged and dropped, never retried: silence beats a storm.
 """
 
 from __future__ import annotations
@@ -11,25 +12,25 @@ from __future__ import annotations
 import logging
 import os
 import sys
+from itertools import groupby
 from typing import Any
 from uuid import UUID
 
+from backend.chat import Chat, reminder_link
+from backend.chat_channels import open_chat
 from backend.habits import build_checklist, today_local
 from backend.routes.sync import run_user_sync
-from backend.telegram import CHANNEL, TelegramClient, get_client, send_checklist
 from src.shared.supabase_client import get_supabase_client
-from src.shared.supabase_ops import ChatLinksRepository
-from supabase import Client
 
 logger = logging.getLogger(__name__)
 
 
-def send_morning(supabase: Client, client: TelegramClient, link: dict[str, Any]) -> bool:
-    send_checklist(supabase, client, link, today_local(), silent=True)
+def send_morning(chat: Chat, link: dict[str, Any]) -> bool:
+    chat.send_checklist(link, today_local(), silent=True)
     return True
 
 
-def send_evening(supabase: Client, client: TelegramClient, link: dict[str, Any]) -> bool:
+def send_evening(chat: Chat, link: dict[str, Any]) -> bool:
     """Remind only when something is open. Returns whether it sent."""
     user_id = UUID(link["user_id"])
     # The scheduled syncs end at midday, so without this an afternoon run
@@ -38,9 +39,9 @@ def send_evening(supabase: Client, client: TelegramClient, link: dict[str, Any])
         run_user_sync(user_id)
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"Pre-reminder sync failed for {user_id}: {type(exc).__name__}")
-    if build_checklist(supabase, user_id, today_local()).all_done:
+    if build_checklist(chat.supabase, user_id, today_local()).all_done:
         return False
-    send_checklist(supabase, client, link, today_local(), silent=False)
+    chat.send_checklist(link, today_local(), silent=False)
     return True
 
 
@@ -53,20 +54,23 @@ def main(argv: list[str] | None = None) -> int:
     if len(args) != 1 or args[0] not in SENDERS:
         logger.error("Usage: habit_messages morning|evening")
         return 2
-    client = get_client()
-    if client is None:
-        logger.info("Telegram is not configured; nothing to send")
+    chat = open_chat(get_supabase_client())
+    if chat is None:
+        logger.info("No chat app is configured; nothing to send")
         return 0
 
-    supabase = get_supabase_client()
     failures = 0
-    for link in ChatLinksRepository(supabase, CHANNEL).list_scheduled():
+    usable = [x for x in chat.links.list_all() if x["channel"] in chat.channels]
+    for user_id, links in groupby(usable, key=lambda x: x["user_id"]):
+        link = reminder_link(list(links))
+        if link is None or link["paused"]:
+            continue
         try:
-            sent = SENDERS[args[0]](supabase, client, link)
-            logger.info(f"{args[0]} for {link['user_id']}: {'sent' if sent else 'nothing open'}")
+            sent = SENDERS[args[0]](chat, link)
+            logger.info(f"{args[0]} for {user_id}: {'sent' if sent else 'nothing open'}")
         except Exception as exc:  # noqa: BLE001 — one user must not sink the rest
             failures += 1
-            logger.error(f"{args[0]} failed for {link['user_id']}: {exc}")
+            logger.error(f"{args[0]} failed for {user_id}: {exc}")
     return 1 if failures else 0
 
 

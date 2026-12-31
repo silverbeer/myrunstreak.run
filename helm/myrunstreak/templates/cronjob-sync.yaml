@@ -73,7 +73,7 @@ spec:
                     secretKeyRef:
                       name: {{ .Values.externalSecret.targetName | default "myrunstreak-secrets" }}
                       key: smashrun-client-secret
-                {{- with include "myrunstreak.telegramEnv" . }}
+                {{- with include "myrunstreak.chatEnv" . }}
                 {{- . | nindent 16 }}
                 {{- end }}
               resources:
