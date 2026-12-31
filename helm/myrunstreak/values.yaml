@@ -69,7 +69,7 @@ backend:
 
   image:
     repository: ghcr.io/silverbeer/myrunstreak-backend
-    tag: "e49b3da" # backend-tag
+    tag: "055bc9e" # backend-tag
     pullPolicy: IfNotPresent
 
   env:
